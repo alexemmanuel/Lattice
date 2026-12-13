@@ -1,0 +1,6 @@
+{
+  "name": "Lattice",
+  "description": "A daily competitive IQ signal-deduction puzzle built for LinkedIn sharing and global leaderboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

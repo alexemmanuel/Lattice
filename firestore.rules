@@ -1,0 +1,375 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Pillar 3: Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 150
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string
+        && val.size() == 10
+        && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidTrack(val) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 32
+        && val in ['Global', 'Workplace', 'Friends & Family', 'Students', 'Creators', 'Community'];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Pillar 2: Validation Blueprints ---
+    function isValidProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'headline', 'track', 'avatarInitials',
+          'currentStreak', 'bestStreak', 'totalSolved', 'bestScore', 'avgScore',
+          'lastPlayedDate', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'headline', 'track', 'avatarInitials',
+          'currentStreak', 'bestStreak', 'totalSolved', 'bestScore', 'avgScore',
+          'lastPlayedDate', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 2
+        && data.displayName.size() <= 40
+        && data.headline is string
+        && data.headline.size() >= 0
+        && data.headline.size() <= 64
+        && isValidTrack(data.track)
+        && data.avatarInitials is string
+        && data.avatarInitials.size() >= 1
+        && data.avatarInitials.size() <= 3
+        && data.currentStreak is int
+        && data.currentStreak >= 0
+        && data.currentStreak <= 10000
+        && data.bestStreak is int
+        && data.bestStreak >= 0
+        && data.bestStreak <= 10000
+        && data.bestStreak >= data.currentStreak
+        && data.totalSolved is int
+        && data.totalSolved >= 0
+        && data.totalSolved <= 100000
+        && data.bestScore is int
+        && data.bestScore >= 0
+        && data.bestScore <= 1000
+        && data.avgScore is int
+        && data.avgScore >= 0
+        && data.avgScore <= 1000
+        && isValidDateKey(data.lastPlayedDate)
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyScore(data, scoreId) {
+      return data.keys().hasAll([
+          'scoreId', 'uid', 'dateKey', 'displayName', 'headline', 'track',
+          'score', 'totalTimeMs', 'totalMoves', 'parMoves', 'hintsUsed',
+          'stageTimesMs', 'streakAtSubmit', 'isPublic', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'scoreId', 'uid', 'dateKey', 'displayName', 'headline', 'track',
+          'score', 'totalTimeMs', 'totalMoves', 'parMoves', 'hintsUsed',
+          'stageTimesMs', 'streakAtSubmit', 'isPublic', 'status', 'createdAt'
+        ])
+        && data.scoreId is string
+        && data.scoreId.size() >= 12
+        && data.scoreId.size() <= 150
+        && data.scoreId == scoreId
+        && data.scoreId == data.dateKey + '_' + request.auth.uid
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && isValidDateKey(data.dateKey)
+        && data.displayName is string
+        && data.displayName.size() >= 2
+        && data.displayName.size() <= 40
+        && data.headline is string
+        && data.headline.size() >= 0
+        && data.headline.size() <= 64
+        && isValidTrack(data.track)
+        && data.score is int
+        && data.score >= 100
+        && data.score <= 1000
+        && data.totalTimeMs is int
+        && data.totalTimeMs >= 3000
+        && data.totalTimeMs <= 3600000
+        && data.totalMoves is int
+        && data.totalMoves >= 3
+        && data.totalMoves <= 500
+        && data.parMoves is int
+        && data.parMoves >= 3
+        && data.parMoves <= 200
+        && data.hintsUsed is int
+        && data.hintsUsed >= 0
+        && data.hintsUsed <= 20
+        && data.stageTimesMs is list
+        && data.stageTimesMs.size() == 3
+        && data.stageTimesMs[0] is int
+        && data.stageTimesMs[0] >= 1000
+        && data.stageTimesMs[0] <= 1800000
+        && data.stageTimesMs[1] is int
+        && data.stageTimesMs[1] >= 1000
+        && data.stageTimesMs[1] <= 1800000
+        && data.stageTimesMs[2] is int
+        && data.stageTimesMs[2] >= 1000
+        && data.stageTimesMs[2] <= 1800000
+        && data.streakAtSubmit is int
+        && data.streakAtSubmit >= 1
+        && data.streakAtSubmit <= 10000
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.status is string
+        && data.status == 'submitted'
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidQuoteDailyScore(data, scoreId) {
+      return data.keys().hasAll([
+          'scoreId', 'uid', 'dateKey', 'displayName', 'headline', 'track',
+          'score', 'totalTimeMs', 'totalMoves', 'parMoves', 'hintsUsed',
+          'stageTimesMs', 'streakAtSubmit', 'isPublic', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'scoreId', 'uid', 'dateKey', 'displayName', 'headline', 'track',
+          'score', 'totalTimeMs', 'totalMoves', 'parMoves', 'hintsUsed',
+          'stageTimesMs', 'streakAtSubmit', 'isPublic', 'status', 'createdAt'
+        ])
+        && data.scoreId is string
+        && data.scoreId.size() >= 12
+        && data.scoreId.size() <= 150
+        && data.scoreId == scoreId
+        && data.scoreId == data.dateKey + '_' + request.auth.uid
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && isValidDateKey(data.dateKey)
+        && data.displayName is string
+        && data.displayName.size() >= 2
+        && data.displayName.size() <= 40
+        && data.headline is string
+        && data.headline.size() >= 0
+        && data.headline.size() <= 64
+        && isValidTrack(data.track)
+        && data.score is int
+        && data.score >= 100
+        && data.score <= 1000
+        && data.totalTimeMs is int
+        && data.totalTimeMs >= 3000
+        && data.totalTimeMs <= 3600000
+        && data.totalMoves is int
+        && data.totalMoves >= 3
+        && data.totalMoves <= 500
+        && data.parMoves is int
+        && data.parMoves >= 3
+        && data.parMoves <= 200
+        && data.hintsUsed is int
+        && data.hintsUsed >= 0
+        && data.hintsUsed <= 20
+        && data.stageTimesMs is list
+        && data.stageTimesMs.size() == 2
+        && data.stageTimesMs[0] is int
+        && data.stageTimesMs[0] >= 1000
+        && data.stageTimesMs[0] <= 1800000
+        && data.stageTimesMs[1] is int
+        && data.stageTimesMs[1] >= 1000
+        && data.stageTimesMs[1] <= 1800000
+        && data.streakAtSubmit is int
+        && data.streakAtSubmit >= 1
+        && data.streakAtSubmit <= 10000
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.status is string
+        && data.status == 'submitted'
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidUserPrivateState(data) {
+      return data.keys().hasAll([
+          'uid', 'soundEnabled', 'completedDates', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'soundEnabled', 'completedDates', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.soundEnabled is bool
+        && data.completedDates is list
+        && data.completedDates.size() <= 366
+        && (data.completedDates.size() == 0 || isValidDateKey(data.completedDates[0]))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /profiles/{userId} (Public Leaderboard Profiles, Zero PII) ---
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || (resource != null && existing().isPublic == true));
+      allow list: if resource.data.isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().totalSolved >= existing().totalSolved
+        && incoming().bestStreak >= existing().bestStreak
+        && incoming().bestScore >= existing().bestScore
+        && (
+          // Action 1: Update display identity (headline / track / name)
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'headline', 'track', 'avatarInitials', 'updatedAt'
+          ]) ||
+          // Action 2: Record daily completion stats update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'headline', 'track', 'avatarInitials',
+            'currentStreak', 'bestStreak', 'totalSolved',
+            'bestScore', 'avgScore', 'lastPlayedDate', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+    }
+
+    // --- Collection: /daily_scores/{scoreId} (Immutable Global Daily Rankings) ---
+    match /daily_scores/{scoreId} {
+      allow get: if isValidId(scoreId) && (
+        (isSignedIn() && scoreId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_' + request.auth.uid + '$')) ||
+        (resource != null && existing().isPublic == true)
+      );
+      allow list: if resource.data.isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(scoreId)
+        && isValidDailyScore(incoming(), scoreId)
+        && existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid));
+
+      // Terminal state locking: submitted daily scores are permanently immutable
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // --- Collection: /quote_daily_scores/{scoreId} (Immutable Quote Lattice Daily Rankings) ---
+    match /quote_daily_scores/{scoreId} {
+      allow get: if isValidId(scoreId) && (
+        (isSignedIn() && scoreId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_' + request.auth.uid + '$')) ||
+        (resource != null && existing().isPublic == true)
+      );
+      allow list: if resource.data.isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(scoreId)
+        && isValidQuoteDailyScore(incoming(), scoreId)
+        && existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid));
+
+      // Terminal state locking: submitted quote daily scores are permanently immutable
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // --- Collection: /association_daily_scores/{scoreId} (Immutable Association Lattice Daily Rankings) ---
+    match /association_daily_scores/{scoreId} {
+      allow get: if isValidId(scoreId) && (
+        (isSignedIn() && scoreId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_' + request.auth.uid + '$')) ||
+        (resource != null && existing().isPublic == true)
+      );
+      allow list: if resource.data.isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(scoreId)
+        && isValidQuoteDailyScore(incoming(), scoreId)
+        && existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid));
+
+      // Terminal state locking: submitted association daily scores are permanently immutable
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // --- Collection: /users/{userId} (Strictly Private Owner-Only State) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPrivateState(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPrivateState(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Toggle sound preference
+          incoming().diff(existing()).affectedKeys().hasOnly(['soundEnabled', 'updatedAt']) ||
+          // Action 2: Append completed daily date
+          incoming().diff(existing()).affectedKeys().hasOnly(['completedDates', 'updatedAt']) ||
+          // Action 3: Sync both preferences and completed dates
+          incoming().diff(existing()).affectedKeys().hasOnly(['soundEnabled', 'completedDates', 'updatedAt'])
+        );
+
+      allow delete: if false;
+    }
+  }
+}
